@@ -240,6 +240,17 @@ CREATE TABLE IF NOT EXISTS equipment_requests (
     created_at      TEXT NOT NULL
 );
 
+-- Lift Up Vikes pantry stock: sample levels for planning; real stock depends on Greater Cleveland Food Bank deliveries
+CREATE TABLE IF NOT EXISTS pantry_stock (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    category        TEXT NOT NULL,
+    name            TEXT NOT NULL,
+    detail          TEXT,
+    quantity        INTEGER NOT NULL CHECK (quantity >= 0),
+    unit            TEXT NOT NULL,          -- singular
+    units           TEXT NOT NULL           -- plural
+);
+
 CREATE TABLE IF NOT EXISTS pantry_appointments (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     student_id      TEXT NOT NULL REFERENCES students(student_id) ON DELETE CASCADE,

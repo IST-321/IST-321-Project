@@ -294,7 +294,7 @@
   VH.setAppDate = async (iso) => {
     try {
       const res = await VH.api("/api/app-date", { method: "POST", body: { date: iso || null } });
-      sessionStorage.setItem("vh-toast", res.message);
+      try { sessionStorage.setItem("vh-toast", res.message); } catch (_) { /* no storage: skip the message */ }
       location.reload();
     } catch (err) { VH.toast(err.message, "error"); }
   };
@@ -306,8 +306,10 @@
     input.addEventListener("change", () => { if (input.value) VH.setAppDate(input.value); });
   });
   $$("[data-app-date-reset]").forEach((b) => b.addEventListener("click", () => VH.setAppDate(null)));
-  const pendingToast = sessionStorage.getItem("vh-toast");
-  if (pendingToast) { sessionStorage.removeItem("vh-toast"); setTimeout(() => VH.toast(pendingToast), 150); }
+  try {
+    const pendingToast = sessionStorage.getItem("vh-toast");
+    if (pendingToast) { sessionStorage.removeItem("vh-toast"); setTimeout(() => VH.toast(pendingToast), 150); }
+  } catch (_) { /* storage can be blocked by privacy settings; the app works without it */ }
 
   /* =========================================================
      Search everything: press / or Ctrl+K anywhere. The index loads once,
@@ -673,35 +675,63 @@
   }
 
   /* =========================================================
-     Collapsible panels on phones: panels marked data-collapsible start
-     closed on small screens so the page is quicker to scan. Desktop
-     layouts are untouched.
+     Collapsible panels: every panel with a header can be hidden or
+     shown at any screen size. Main panels start open; panels marked
+     data-collapsible="closed" (reference and info panels) start closed.
+     data-collapsible="never" opts a panel out. What the student opens
+     or closes is remembered until the app is restarted, like the rest
+     of the app's state.
      ========================================================= */
-  const phone = window.matchMedia("(max-width: 639px)");
-  function setCollapsed(panel, closed) {
+  const FOLD_KEY = "vh-panels";
+  let folds = {};
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(FOLD_KEY) || "null");
+    const ok = saved && typeof saved === "object" && saved.boot === window.VH_BOOT && saved.sid === window.VH_SID
+      && saved.panels && typeof saved.panels === "object" && !Array.isArray(saved.panels);
+    if (ok) folds = Object.fromEntries(Object.entries(saved.panels).filter(([, v]) => typeof v === "boolean"));
+  } catch (_) { /* fine */ }
+  const foldId = (panel) => `${location.pathname}#${panel.id || panel.getAttribute("aria-labelledby") || ""}`;
+  function rememberFold(panel, closed) {
+    folds[foldId(panel)] = closed;
+    try { sessionStorage.setItem(FOLD_KEY, JSON.stringify({ boot: window.VH_BOOT, sid: window.VH_SID, panels: folds })); } catch (_) { /* fine */ }
+  }
+  function setCollapsed(panel, closed, remember) {
     panel.classList.toggle("is-collapsed", closed);
-    const btn = $(".collapse-btn", panel);
+    const btn = $(":scope > .panel-head > .collapse-btn", panel);
     if (btn) {
       btn.setAttribute("aria-expanded", String(!closed));
       $(".collapse-label", btn).textContent = closed ? "Show" : "Hide";
     }
+    if (remember) rememberFold(panel, closed);
   }
-  $$(".panel[data-collapsible]").forEach((panel) => {
-    const head = $(".panel-head", panel);
-    if (!head) return;
+  $$(".panel").forEach((panel) => {
+    const head = $(":scope > .panel-head", panel);
+    if (!head || panel.dataset.collapsible === "never") return;
+    panel.classList.add("is-foldable");
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "collapse-btn";
+    const title = ($("h2, h3", head) || {}).textContent || "section";
+    btn.setAttribute("aria-label", `Show or hide ${title.replace(/\(\d*\)/, "").trim()}`);
     btn.innerHTML = `<span class="collapse-label">Hide</span>${svg("chevron-right")}`;
     head.appendChild(btn);
-    head.classList.add("is-toggle");
-    head.addEventListener("click", (e) => {
-      if (!phone.matches || e.target.closest("a, select, input, button:not(.collapse-btn)")) return;
-      setCollapsed(panel, !panel.classList.contains("is-collapsed"));
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setCollapsed(panel, !panel.classList.contains("is-collapsed"), true);
     });
-    setCollapsed(panel, phone.matches);
+    // Home tiles open their page when clicked, so only the button folds them
+    if (!panel.hasAttribute("data-panel-link")) {
+      head.classList.add("is-toggle");
+      head.addEventListener("click", (e) => {
+        if (e.target.closest("a, select, input, label, button, textarea")) return;
+        setCollapsed(panel, !panel.classList.contains("is-collapsed"), true);
+      });
+    }
+    const id = foldId(panel);
+    const startClosed = panel.dataset.collapsible === "closed" || panel.dataset.collapsible === "";
+    setCollapsed(panel, Object.prototype.hasOwnProperty.call(folds, id) ? folds[id] : startClosed, false);
   });
-  VH.expandPanel = (panel) => { if (panel && panel.classList.contains("is-collapsed")) setCollapsed(panel, false); };
+  VH.expandPanel = (panel) => { if (panel && panel.classList.contains("is-collapsed")) setCollapsed(panel, false, true); };
 
   /* =========================================================
      Deep links: a link ending in #section-id (from an alert, search or
@@ -716,7 +746,7 @@
     if (claimed) return;
     const el = document.getElementById(id);
     if (!el || el.matches("dialog, script")) return;
-    VH.expandPanel(el.closest(".panel[data-collapsible]"));
+    VH.expandPanel(el.closest(".panel.is-foldable"));
     const details = el.closest("details");
     if (details) details.open = true;
     VH.flashTo(el.matches("li, .panel, section") ? el : el.closest("li, .panel") || el);

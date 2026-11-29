@@ -156,6 +156,10 @@
       </div>${tabs}
       ${b.parking ? `<p class="small pop-park-line">${VH.svg("bus")} About <strong>${b.parking.available.toLocaleString()}</strong> spaces open · <button class="link-btn" type="button" data-pop-tab="parking:${b.code}">Check parking</button></p>` : ""}
       ${b.inside.length ? `<p class="pop-label">Inside</p><ul class="pop-list">${b.inside.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>` : ""}
+      ${b.water.length || b.vending ? `<p class="pop-label">Water and snacks</p><ul class="pop-list pop-amen">
+          ${b.water.length ? `<li>${VH.svg("drop")}<span><strong>Water refill:</strong> ${b.water.map(esc).join("; ")}</span></li>` : ""}
+          ${b.vending ? `<li>${VH.svg("vending")}<span><strong>Vending (${esc(b.vending.sells.toLowerCase())}):</strong> ${b.vending.spots.map(esc).join("; ")}</span></li>` : ""}
+        </ul>` : ""}
       ${classes.length || events.length ? `<p class="pop-label">On your schedule here</p><ul class="pop-list pop-mine">
           ${classes.map((c) => `<li><strong>${esc(c.code)}</strong> · ${[...(c.days || "")].map((d) => DAYS[d]).join(", ")} at ${fmtTime(c.start_time)} · ${esc(c.location)}</li>`).join("")}
           ${events.map((e) => `<li><strong>${esc(e.title)}</strong> · ${fmtDay(e.event_date)}${e.start_time ? " at " + fmtTime(e.start_time) : ""}</li>`).join("")}
@@ -215,6 +219,7 @@
   }
 
   /* ---------- Pins ---------- */
+  let finderReady = false;
   function renderPins() {
     pinLayer.innerHTML = pins.map((p) => `<g class="m-pin${p.code ? "" : " is-custom"}${p.is_home ? " is-home" : ""}" data-pin="${p.id}" transform="translate(${p.x} ${p.y - 3})" tabindex="0" role="button" aria-label="Pin: ${esc(p.label)}">
         <ellipse class="m-pin-shadow" rx="4" ry="1.4"/>
@@ -230,6 +235,7 @@
         <button class="text-btn danger" type="button" data-unpin="${p.id}">Remove</button>
       </li>`;
     }).join("") : `<li class="day-empty">No pins yet.</li>`;
+    if (finderReady) renderFinder();  // a new Home pin changes what is closest
   }
 
   async function savePin(body) {
@@ -537,6 +543,98 @@
     clearRoute();
     history.replaceState(null, "", location.search.replace(/&from=[^&]*/, ""));
   });
+
+  /* ---------- Water and snacks: closest refill stations and vending machines ---------- */
+  const finder = data.finder;
+  finderReady = true;
+  const findList = $("[data-find-list]", page);
+  const findFrom = $("[data-find-from]", page);
+  let findTab = finder.tab === "vending" ? "vending" : "water";
+  let findAll = false;
+  const NEAREST = 3;
+  const findMore = $("[data-find-more]", page);
+  // "Home" follows the current Home pin, and is only a choice while there is one
+  function syncHome() {
+    const home = pins.find((p) => p.is_home);
+    let start = finder.starts.find((s) => s.id === "home");
+    let opt = findFrom.querySelector('option[value="home"]');
+    if (home) {
+      const isNew = !start;
+      if (!start) { start = { id: "home" }; finder.starts.unshift(start); }
+      Object.assign(start, { point: [home.x, home.y], code: home.code || null, label: `Home (${home.label})` });
+      if (!opt) { opt = new Option("", "home"); findFrom.prepend(opt); }
+      opt.textContent = start.label;
+      if (isNew) findFrom.value = "home";   // a new Home becomes the starting point
+    } else if (start) {
+      finder.starts.splice(finder.starts.indexOf(start), 1);
+      if (opt) opt.remove();
+      if (finder.starts.length) findFrom.value = finder.starts[0].id;
+    }
+    findFrom.closest(".find-from").hidden = !finder.starts.length;
+  }
+  const walkMin = (a, b) => {
+    const w = finder.walk;
+    const miles = Math.hypot(a[0] - b[0], a[1] - b[1]) / w.units_per_mile * w.path;
+    return Math.ceil(miles / w.mph * 60 + w.buffer);
+  };
+  function renderFinder() {
+    $$("[data-find-tab]", page).forEach((c) => {
+      const on = c.dataset.findTab === findTab;
+      c.classList.toggle("is-on", on);
+      c.setAttribute("aria-pressed", String(on));
+    });
+    syncHome();
+    const start = finder.starts.find((s) => s.id === findFrom.value) || finder.starts[0];
+    if (!start) {
+      findList.innerHTML = `<li class="day-empty">Set a Home pin on the map, or add an in-person class, to see what's closest.</li>`;
+      findMore.hidden = true;
+      $$(".m-bldg, .m-tag", svg).forEach((g) => g.classList.remove("is-find"));
+      return;
+    }
+    const rows = data.buildings
+      .filter((b) => b.pin && (findTab === "water" ? b.water.length : b.vending))
+      .map((b) => ({ b, mins: b.code === start.code ? 0 : walkMin(start.point, b.pin) }))
+      .sort((x, y) => x.mins - y.mins || x.b.name.localeCompare(y.b.name));
+    const shown = findAll ? rows : rows.slice(0, NEAREST);
+    findMore.hidden = rows.length <= NEAREST;
+    findMore.textContent = findAll ? `Show the closest ${NEAREST}` : `Show all ${rows.length}`;
+    findList.innerHTML = shown.map(({ b, mins }, i) => {
+      const spots = findTab === "water" ? b.water : b.vending.spots;
+      const what = findTab === "water" ? `${spots.length} ${spots.length === 1 ? "station" : "stations"}` : b.vending.sells;
+      return `<li><button type="button" class="find-row${i === 0 ? " is-closest" : ""}" data-find-pick="${esc(b.code)}">
+          <span class="code-tag">${esc(b.code)}</span>
+          <span class="row-text"><strong>${esc(b.name)}</strong><small>${esc(what)} · ${spots.map(esc).join("; ")}</small></span>
+          <span class="find-walk">${mins ? `${mins} min walk` : "You're here"}${i === 0 ? "<em>Closest</em>" : ""}</span>
+        </button></li>`;
+    }).join("");
+    const offMap = finder.water_off_map.map(([name, spots]) => `${name} (${spots.join("; ")})`).join(", ");
+    $("[data-find-note]", page).innerHTML = findTab === "water"
+      ? `CSU has ${finder.water_count} filtered water refill stations. Also at the ${esc(offMap)}, which isn't on this map. <a class="link" href="${esc(finder.water_source)}" target="_blank" rel="noopener">CSU's list ${VH.svg("external")}</a>`
+      : `Machines take ${esc(finder.payment.charAt(0).toLowerCase() + finder.payment.slice(1))}. For a refund, email <a class="link" href="mailto:${esc(finder.refunds)}">${esc(finder.refunds)}</a>. <a class="link" href="${esc(finder.vending_source)}" target="_blank" rel="noopener">CSU campus vending ${VH.svg("external")}</a>`;
+    // Highlight only the buildings in the list (the closest 3 unless Show all is on)
+    const codes = new Set(shown.map((r) => r.b.shape));
+    $$(".m-bldg", svg).forEach((g) => g.classList.toggle("is-find", codes.has(g.dataset.code)));
+    // Labels too: the Science Building has a label but no outline of its own
+    const labels = new Set(shown.map((r) => r.b.code));
+    $$(".m-tag:not(.is-park)", svg).forEach((g) => g.classList.toggle("is-find", labels.has(g.dataset.code)));
+  }
+  page.addEventListener("click", (e) => {
+    const tab = e.target.closest("[data-find-tab]");
+    if (tab) { findTab = tab.dataset.findTab; findAll = false; renderFinder(); return; }
+    if (e.target.closest("[data-find-more]")) { findAll = !findAll; renderFinder(); return; }
+    const pick = e.target.closest("[data-find-pick]");
+    if (pick) {
+      stage.scrollIntoView({ behavior: document.documentElement.classList.contains("reduce-motion") || matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+      openBuilding(pick.dataset.findPick, { center: true });
+    }
+  });
+  findFrom.addEventListener("change", renderFinder);
+  const findHl = $("[data-find-highlight]", page);
+  findHl.addEventListener("change", () => {
+    svg.classList.toggle("is-finding", findHl.checked);
+    if (findHl.checked) stage.scrollIntoView({ behavior: document.documentElement.classList.contains("reduce-motion") || matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+  });
+  renderFinder();
 
   renderPins();
   if (data.route) {

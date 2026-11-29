@@ -5,7 +5,7 @@ Nothing here needs a sign-in, and no signed-in page is ever saved on the phone."
 import json
 from pathlib import Path
 
-from flask import Blueprint, Response, current_app, render_template, url_for
+from flask import Blueprint, Response, render_template, url_for
 
 bp = Blueprint("install", __name__)
 

@@ -81,18 +81,6 @@
     </div>
   </section>
 
-  {# ---------- Spending by place ---------- #}
-  <section class="panel" id="spending" aria-labelledby="spend-title" data-collapsible>
-    <header class="panel-head">
-      <h3 id="spend-title">Spending by place</h3>
-      <span class="muted small" data-spend-total></span>
-    </header>
-    <div class="panel-pad">
-      <div class="place-chart" data-place-chart></div>
-      <p class="muted small chart-hint">Select a place to see those purchases in your activity.</p>
-    </div>
-  </section>
-
   {# ---------- 3. Recent activity ---------- #}
   <section class="panel no-clip" id="activity" aria-labelledby="activity-title">
     <header class="panel-head">
@@ -123,6 +111,18 @@
       {% endfor %}
     </ul>
     <button class="panel-more txn-toggle" type="button" data-txn-toggle>See all ({{ transactions|length }})</button>
+  </section>
+
+  {# ---------- Spending by place ---------- #}
+  <section class="panel" id="spending" aria-labelledby="spend-title" data-collapsible>
+    <header class="panel-head">
+      <h3 id="spend-title">Spending by place</h3>
+      <span class="muted small" data-spend-total></span>
+    </header>
+    <div class="panel-pad">
+      <div class="place-chart" data-place-chart></div>
+      <p class="muted small chart-hint">Select a place to see those purchases in your activity.</p>
+    </div>
   </section>
 
   {# ---------- 4. Meal plan and card services, side by side ---------- #}

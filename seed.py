@@ -89,6 +89,8 @@ def seed_all(db, config):
         _seed_equipment_list(db)
     if empty("rec_classes"):
         _seed_rec_classes(db)
+    if empty("pantry_stock"):
+        _seed_pantry_stock(db)
     if empty("jobs"):
         db.executemany("""INSERT INTO jobs (title, dept, location, building, pay_cents, fws, shifts, posted, description)
                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", JOBS)
@@ -649,3 +651,45 @@ def _seed_rec_classes(db):
     db.executemany(
         "INSERT INTO rec_classes (weekday, start_time, minutes, name, room, description) VALUES (?, ?, ?, ?, ?, ?)",
         [(wd, start, REC_TYPES[name][1], name, REC_TYPES[name][0], REC_TYPES[name][2]) for wd, start, name in REC_WEEK])
+
+
+# Lift Up Vikes stock. The items follow the examples the pantry gave the team (milk, cabbage, potatoes,
+# onions, eggs, meat (ground beef and chicken breast), water, juice, bread, tomatoes, mayo, ketchup, cheese, butter, canned beans).
+# Counts are sample data: real stock depends on Greater Cleveland Food Bank deliveries.
+PANTRY_STOCK = {
+    "Fresh produce": [
+        ("Cabbage", "Whole heads", 9, "head", "heads"),
+        ("Potatoes", "5 lb bags", 14, "bag", "bags"),
+        ("Onions", "3 lb bags", 5, "bag", "bags"),
+        ("Tomatoes", "Loose", 26, "tomato", "tomatoes"),
+    ],
+    "Dairy and eggs": [
+        ("Milk", "Half-gallon cartons", 20, "carton", "cartons"),
+        ("Eggs", "Cartons of 12", 18, "carton", "cartons"),
+        ("Cheese", "8 oz packs, shredded and sliced", 3, "pack", "packs"),
+        ("Butter", "1 lb packs", 8, "pack", "packs"),
+    ],
+    "Meat": [
+        ("Chicken breast", "Frozen, 1 lb packs", 0, "pack", "packs"),
+        ("Ground beef", "Frozen, 1 lb packs", 7, "pack", "packs"),
+    ],
+    "Bread": [
+        ("Bread", "Sliced loaves, white and wheat", 12, "loaf", "loaves"),
+    ],
+    "Drinks": [
+        ("Water", "Packs of 24 bottles", 32, "pack", "packs"),
+        ("Juice", "64 oz bottles", 4, "bottle", "bottles"),
+    ],
+    "Canned foods and condiments": [
+        ("Canned beans", "15 oz cans", 40, "can", "cans"),
+        ("Mayo", "30 oz jars", 11, "jar", "jars"),
+        ("Ketchup", "20 oz bottles", 15, "bottle", "bottles"),
+    ],
+}
+
+
+def _seed_pantry_stock(db):
+    db.executemany(
+        "INSERT INTO pantry_stock (category, name, detail, quantity, unit, units) VALUES (?, ?, ?, ?, ?, ?)",
+        [(cat, *item) for cat, items in PANTRY_STOCK.items() for item in items],
+    )

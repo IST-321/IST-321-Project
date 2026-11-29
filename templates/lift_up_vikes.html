@@ -34,6 +34,42 @@
         <header class="panel-head"><h3 id="mine-title">My planned visits</h3></header>
         <ul class="loan-list" data-lv-mine></ul>
       </section>
+
+      {# ---------- What's in stock ---------- #}
+      {% set in_now = stock['items']|rejectattr('level', 'equalto', 'Out of stock')|list|length %}
+      <section class="panel stock-panel" id="stock" aria-labelledby="stock-title" data-stock>
+        <header class="panel-head">
+          <div><h3 id="stock-title">What's in stock</h3>
+            <p class="muted small">{{ in_now }} of {{ stock['items']|length }} items available today</p></div>
+          <button class="btn btn-ghost btn-sm" type="button" data-stock-toggle aria-expanded="false" aria-controls="stock-list-view">{{ icon('list') }} <span>View list</span></button>
+        </header>
+        <ul class="stock-cats" data-stock-summary>
+          {% for c in stock.categories %}
+          <li><button type="button" class="stock-cat" data-stock-cat="{{ c.name }}">
+            <span class="row-icon">{{ icon(c.icon) }}</span>
+            <span class="row-text"><strong>{{ c.name }}</strong>
+              <small>{% for i in stock['items'] if i.category == c.name %}{{ i.name }} {{ i.quantity }}{% if not loop.last %} · {% endif %}{% endfor %}</small></span>
+            <span class="stock-bar" aria-hidden="true"><span class="ok" style="flex:{{ c['In stock'] }}"></span><span class="low" style="flex:{{ c['Running low'] }}"></span><span class="out" style="flex:{{ c['Out of stock'] }}"></span></span>
+            {{ icon('chevron-right') }}
+          </button></li>
+          {% endfor %}
+        </ul>
+        <div class="stock-view" id="stock-list-view" data-stock-view hidden>
+          <div class="stock-controls">
+            <label class="form-field stock-search"><span class="field-label">Find an item</span>
+              <input class="text-input" type="search" placeholder="Milk, eggs, beans..." data-stock-q autocomplete="off"></label>
+            <label class="form-field"><span class="field-label">Category</span>
+              <select class="text-input" data-stock-filter>
+                <option value="">All categories</option>
+                {% for c in stock.categories %}<option>{{ c.name }}</option>{% endfor %}
+              </select></label>
+            <label class="find-hl"><input class="switch" type="checkbox" data-stock-avail> Hide out of stock</label>
+          </div>
+          <p class="muted small" data-stock-count aria-live="polite"></p>
+          <div data-stock-list></div>
+        </div>
+        <p class="muted small stock-note">Counts here are estimates to help you plan. The pantry's shelves depend on deliveries from the Greater Cleveland Food Bank and change through the day. To ask about a specific item, call <a class="link" href="tel:+1{{ info.phone|replace('-', '') }}">{{ info.phone }}</a>.</p>
+      </section>
     </div>
 
     <aside>
@@ -62,6 +98,7 @@
 </div>
 
 <script type="application/json" id="lv-data">{{ state|tojson }}</script>
+<script type="application/json" id="lv-stock">{{ stock|tojson }}</script>
 {% endblock %}
 
 {% block scripts %}

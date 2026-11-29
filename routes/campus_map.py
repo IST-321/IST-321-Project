@@ -4,9 +4,10 @@ The map is drawn from the official CSU campus map PDF (buildings, grounds and
 city blocks are traced from its shapes). Building names, codes and addresses
 come from the map's building key.
 """
-from flask import Blueprint, abort, current_app, jsonify, render_template, request, session, url_for
+from flask import Blueprint, abort, jsonify, render_template, request, session, url_for
 
 from alerts import project_today
+from amenities import VENDING, WATER
 from db import get_db, query_all, query_one
 from routes.transportation import parking_for
 from security import login_required
@@ -165,7 +166,10 @@ def building_list():
             if p:
                 parking = {k: p[k] for k in ("name", "available", "capacity", "percent", "level", "permits", "updated_at")}
                 parking["url"] = url_for("transportation.parking", garage=code) + "#parking"
+        vend = VENDING.get(code)
         out.append({"code": code, "name": name, "category": category, "address": address, "parking": parking,
+                    "water": WATER.get(code, []),
+                    "vending": {"sells": vend[0], "spots": vend[1]} if vend else None,
                     "inside": [s.strip() for s in inside.split(";") if s.strip()],
                     "pin": PINS.get(code), "shape": SHAPE_OF.get(code, code),
                     "names": [name] + ALIASES.get(code, []), "links": links})
@@ -206,8 +210,29 @@ def index():
         "campus_map.html", title="Campus map", buildings=building_list(), categories=CATEGORIES,
         selected=selected if selected in BUILDINGS else "", official_map=OFFICIAL_MAP, official_pdf=OFFICIAL_PDF,
         pins=_pins(sid), places=_my_places(sid), innerlink=INNERLINK,
-        open_innerlink=request.args.get("innerlink") == "1", route=route,
+        open_innerlink=request.args.get("innerlink") == "1", route=route, finder=_finder(sid),
     )
+
+
+def _finder(sid):
+    """Data for the Water and snacks panel: where the walk can start, and how walks are timed."""
+    import amenities
+    from walking import BUFFER_MIN, MPH, PATH_FACTOR, UNITS_PER_MILE, building_for
+    # Home is only a choice when the student has a Home pin; no stand-in building
+    pin = query_one("SELECT code, x, y, label FROM map_pins WHERE student_id = ? AND is_home = 1", (sid,))
+    starts = [{"id": "home", "label": f"Home ({pin['label']})", "point": [pin["x"], pin["y"]], "code": pin["code"]}] if pin else []
+    seen = set()
+    for c in query_all("""SELECT code, location FROM courses WHERE student_id = ? AND delivery = 'In person'
+                          ORDER BY code""", (sid,)):
+        b = building_for(c["location"])
+        if b and b in PINS and b not in seen:
+            seen.add(b)
+            starts.append({"id": b, "label": f"{c['code']} ({BUILDINGS[b][0]})", "point": PINS[b], "code": b})
+    return {"starts": starts, "tab": request.args.get("find", "water"),
+            "walk": {"units_per_mile": UNITS_PER_MILE, "path": PATH_FACTOR, "mph": MPH, "buffer": BUFFER_MIN},
+            "water_count": amenities.water_count(), "water_off_map": amenities.WATER_OFF_MAP,
+            "water_source": amenities.WATER_SOURCE, "vending_source": amenities.VENDING_SOURCE,
+            "refunds": amenities.VENDING_REFUNDS, "payment": amenities.VENDING_PAYMENT}
 
 
 @bp.route("/api/map/pins", methods=["POST"])

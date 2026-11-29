@@ -20,7 +20,7 @@ PAGE_WORDS = {
     "campus_map.index": "map buildings directions innerlink",
     "events.index": "clubs organizations vikesconnect activities",
     "mobile_campus.index": "laptop macbook calculator borrow loan device",
-    "lift_up_vikes.index": "food pantry groceries",
+    "lift_up_vikes.index": "food pantry groceries stock milk eggs produce beans",
     "transportation.parking": "garage permit lot cars",
     "transportation.trip": "rta bus train transit scooter bike zipcar",
     "transportation.escorts": "safety walk police escort",
@@ -66,6 +66,12 @@ def build_index(sid):
         add("Pages", p["label"], p.get("blurb", ""), url_for(p["endpoint"]), PAGE_WORDS.get(p["endpoint"], ""))
     add("Pages", "Parking near my class", "Closest garage, walk and open spaces",
         url_for("transportation.parking") + "#near", "nearest garage closest parking class building walk spaces")
+    add("Pages", "Water refill stations", "Closest filtered water to you", url_for("campus_map.index", find="water") + "#water",
+        "water bottle refill fountain drink hydration station")
+    add("Pages", "Vending machines", "Closest snacks and drinks", url_for("campus_map.index", find="vending") + "#water",
+        "vending snack snacks drink soda chips machine")
+    add("Pages", "Pantry stock", "What Lift Up Vikes has this week", url_for("lift_up_vikes.index") + "#stock-list",
+        "pantry stock food milk eggs cheese butter meat ground beef chicken bread water juice cabbage potatoes onions tomatoes mayo ketchup beans groceries")
     for j in query_all("SELECT id, title, dept FROM jobs"):
         add("Jobs", j["title"], j["dept"], url_for("jobs.index") + f"#job-{j['id']}", "job work opening")
 

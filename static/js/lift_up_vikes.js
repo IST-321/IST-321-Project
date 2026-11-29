@@ -60,3 +60,62 @@
     }
   });
 })();
+
+/* Lift Up Vikes: what's in stock, a category summary and a searchable list view */
+(() => {
+  "use strict";
+  const panel = document.querySelector("[data-stock]");
+  if (!panel) return;
+  const $ = (sel) => panel.querySelector(sel);
+  const esc = VH.esc;
+  const stock = JSON.parse(document.getElementById("lv-stock").textContent);
+  const view = $("[data-stock-view]"), summary = $("[data-stock-summary]"), toggle = $("[data-stock-toggle]");
+  const q = $("[data-stock-q]"), cat = $("[data-stock-filter]"), avail = $("[data-stock-avail]");
+  const cls = { "In stock": "status-ok", "Running low": "status-wait", "Out of stock": "status-locked" };
+  const icons = Object.fromEntries(stock.categories.map((c) => [c.name, c.icon]));
+
+  function setOpen(open) {
+    view.hidden = !open;
+    summary.hidden = open;
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.querySelector("span").textContent = open ? "Show summary" : "View list";
+    if (open) render();
+  }
+  function render() {
+    const words = q.value.trim().toLowerCase();
+    const items = stock.items.filter((i) =>
+      (!cat.value || i.category === cat.value) &&
+      (!avail.checked || i.level !== "Out of stock") &&
+      (!words || `${i.name} ${i.detail || ""} ${i.category}`.toLowerCase().includes(words)));
+    $("[data-stock-count]").textContent = items.length
+      ? `Showing ${items.length} ${items.length === 1 ? "item" : "items"}`
+      : "";
+    if (!items.length) {
+      $("[data-stock-list]").innerHTML = `<p class="day-empty">Nothing matches. The pantry may still have it, so call to ask.</p>`;
+      return;
+    }
+    const groups = stock.categories.map((c) => [c.name, items.filter((i) => i.category === c.name)]).filter(([, l]) => l.length);
+    $("[data-stock-list]").innerHTML = groups.map(([name, list]) => `
+      <h4 class="sub-head stock-group">${VH.svg(icons[name])} ${esc(name)}</h4>
+      <ul class="stock-list">${list.map((i) => `
+        <li class="${i.level === "Out of stock" ? "is-out" : ""}">
+          <span class="row-text"><strong>${esc(i.name)}</strong>${i.detail ? `<small>${esc(i.detail)}</small>` : ""}</span>
+          <span class="stock-count${i.quantity ? "" : " is-none"}"><strong>${i.quantity ? esc(String(i.quantity)) : "0"}</strong> ${esc(i.count.replace(/^\d+ /, ""))}</span>
+          <span class="status ${cls[i.level]}">${esc(i.level)}</span>
+        </li>`).join("")}</ul>`).join("");
+  }
+  toggle.addEventListener("click", () => setOpen(view.hidden));
+  summary.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-stock-cat]");
+    if (!b) return;
+    cat.value = b.dataset.stockCat;
+    setOpen(true);
+  });
+  [q, cat, avail].forEach((el) => el.addEventListener("input", render));
+  // Search results can link straight to the list (#stock-list)
+  if (location.hash === "#stock-list") {
+    if (VH.expandPanel) VH.expandPanel(panel);   // even if the student hid this panel earlier
+    setOpen(true);
+    panel.scrollIntoView({ block: "start" });
+  }
+})();

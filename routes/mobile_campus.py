@@ -6,7 +6,7 @@ and are not sent to Mobile Campus.
 """
 from datetime import date, timedelta
 
-from flask import Blueprint, abort, current_app, jsonify, render_template, request, session
+from flask import Blueprint, abort, jsonify, render_template, request, session
 
 from alerts import add_alert, day_label, previewing, project_now, project_today, real_today
 from db import get_db, query_all, query_one

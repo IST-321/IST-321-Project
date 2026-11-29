@@ -7,7 +7,7 @@ one of those turns. Reservations are saved in Viking Hub only.
 import hashlib
 from datetime import date, datetime, timedelta
 
-from flask import Blueprint, abort, current_app, jsonify, render_template, request, session
+from flask import Blueprint, abort, jsonify, render_template, request, session
 
 from alerts import day_label, project_now, project_today, real_today
 from db import get_db, query_all, query_one
@@ -30,6 +30,7 @@ HOW_IT_WORKS = [
     "Shopping is choice style: you pick what you need.",
     "Shoppers go in 15-minute turns, eight at a time. Please don't bring extra people.",
     "If the line is longer than 20 people, come back a little later.",
+    "Students may visit once per week while the pantry is open.",
     "Bring reusable shopping bags.",
     "The pantry is for students who are experiencing food insecurity or need extra support.",
 ]
@@ -39,6 +40,21 @@ LINKS = [
     {"label": "Fowler Emergency Fund", "url": "https://csuohio.edu/liftupvikes/fowler-emergency-fund", "icon": "card"},
     {"label": "Find food near you", "url": "https://www.greaterclevelandfoodbank.org/get-help/find-food", "icon": "map"},
 ]
+# Stock categories in the order CSU lists them, with an icon each
+STOCK_CATEGORIES = [("Fresh produce", "apple"), ("Dairy and eggs", "milk"), ("Meat", "meal"), ("Bread", "bread"),
+                    ("Drinks", "drop"),
+                    ("Canned foods and condiments", "can")]
+STOCK_LEVELS = ["In stock", "Running low", "Out of stock"]
+LOW_AT = 5  # this many or fewer left counts as running low
+
+
+def stock_level(qty):
+    return "Out of stock" if qty <= 0 else "Running low" if qty <= LOW_AT else "In stock"
+
+
+def stock_count(item):
+    q = item["quantity"]
+    return f"{q} {item['unit'] if q == 1 else item['units']} left"
 CLOSED = {"2026-11-26", "2026-11-27"}  # Thanksgiving break
 PER_TURN = 8
 DAYS_AHEAD = 14
@@ -85,6 +101,20 @@ def availability(sid):
     return days
 
 
+def stock():
+    rows = query_all("SELECT id, category, name, detail, quantity, unit, units FROM pantry_stock")
+    order = {c: i for i, (c, _) in enumerate(STOCK_CATEGORIES)}
+    items = sorted((dict(r) for r in rows), key=lambda r: (order.get(r["category"], 99), r["name"].lower()))
+    for i in items:
+        i["level"], i["count"] = stock_level(i["quantity"]), stock_count(i)
+    cats = []
+    for name, icon in STOCK_CATEGORIES:
+        mine = [i for i in items if i["category"] == name]
+        cats.append({"name": name, "icon": icon, "total": len(mine),
+                     **{lvl: sum(1 for i in mine if i["level"] == lvl) for lvl in STOCK_LEVELS}})
+    return {"items": items, "categories": cats, "levels": STOCK_LEVELS}
+
+
 def booking_lock():
     last = real_today() + timedelta(days=DAYS_AHEAD - 1)
     if project_today() > last:
@@ -104,7 +134,7 @@ def index():
     sid = session["student_id"]
     return render_template(
         "lift_up_vikes.html", title="Lift Up Vikes", info=INFO, hours=HOURS_TEXT, how=HOW_IT_WORKS,
-        links=LINKS, state=_state(sid), per_turn=PER_TURN,
+        links=LINKS, state=_state(sid), per_turn=PER_TURN, stock=stock(),
     )
 
 
